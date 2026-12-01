@@ -1930,20 +1930,16 @@ function showPhoto(k) {
   const src = ALBUM[k], mode = galStyle || (k % 2 ? "pixel" : "comic");
   let real = false;
   const im = document.createElement("img"); im.alt = "照片 " + (k + 1); im.title = "点一下切换";
-  const hint = document.createElement("div"); hint.className = "galHint";
   const paint = () => {
-    hint.textContent = real ? "真实的样子 · 再点一下变回" + (mode === "pixel" ? "像素风" : "漫画风") : "点一下照片，变回真实的样子";
     im.classList.toggle("px", !real && mode === "pixel");
     if (real) { im.src = src; return; }
     im.src = src;  // show the real one until the styled one is ready
     stylize(src, mode).then(u => { if (!real && im.isConnected) im.src = u; }).catch(() => {});
   };
   im.addEventListener("click", () => { real = !real; sfx.blip(real ? 520 : 760, .05); paint(); });
-  const styles = document.createElement("div"); styles.className = "galStyle";
-  styles.append(mk("漫画风", () => { galStyle = "comic"; showPhoto(k); }, mode === "comic" ? "on" : ""), mk("像素风", () => { galStyle = "pixel"; showPhoto(k); }, mode === "pixel" ? "on" : ""));
   const bar = document.createElement("div"); bar.className = "galBar";
   bar.append(mk("‹ 上一张", () => showPhoto(k - 1)), mk("全部 " + (k + 1) + " / " + n, showGallery), mk("下一张 ›", () => showPhoto(k + 1)));
-  view.append(im, hint, styles, bar); body.appendChild(view); paint();
+  view.append(im, bar); body.appendChild(view); paint();
 }
 function closeDesktop() { $("#desktop").hidden = true; afterUI(); }
 $("#dtWinClose").addEventListener("click", () => { $("#dtWin").hidden = true; });
