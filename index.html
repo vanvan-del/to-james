@@ -1026,9 +1026,10 @@ box(.22, .25, .42, mat(R.black), 0, .125, 0, spk);
 const grille = tex(128, 128, (g, w, h) => { g.fillStyle = "#2a2a2e"; g.fillRect(0, 0, w, h); g.fillStyle = "#3d3d44"; for (let y = 4; y < h; y += 6) for (let x = 4; x < w; x += 6) g.fillRect(x, y, 3, 3); g.fillStyle = "#c9a96a"; g.font = "italic bold 20px serif"; g.fillText("~ ♪ ~", 34, 108); });
 const gr = new THREE.Mesh(new THREE.PlaneGeometry(.4, .21), new THREE.MeshLambertMaterial({ map: grille })); gr.rotation.y = -Math.PI / 2; gr.position.set(-.112, .125, 0); spk.add(gr);
 let musicOn = false;
-interact(spk, "speaker", () => hasBgm ? "切歌" : (musicOn ? "关掉音乐" : "放首歌"), () => {
+interact(spk, "speaker", () => !bgmDead && (hasBgm || musicOn) ? "切歌" : (musicOn ? "关掉音乐" : "放首歌"), () => {
   discover("speaker");
-  if (hasBgm) { musicOn = true; const title = nextTrack(); setMusic(true); toast("♪ 现在播放：" + title); }
+  if (!bgmDead && !musicOn) { setMusic(true); toast("♪ 现在播放：" + PLAYLIST[trackIdx].title); }
+  else if (!bgmDead) { musicOn = true; const title = nextTrack(); setMusic(true); toast("♪ 现在播放：" + title); }
   else setMusic(!musicOn);
 });
 updaters.push((dt, t) => { spk.scale.y = musicOn ? 1 + Math.abs(Math.sin(t * 9)) * .04 : 1; });
@@ -1601,7 +1602,7 @@ const PLAYLIST = [
   { title: "玻璃 · Gareth.T", files: ["Gareth.T+-+玻璃.flac"] }
 ];
 const bgm = new Audio(); bgm.preload = "auto"; bgm.volume = .7;
-let hasBgm = false, trackIdx = 0, fileTry = 0, misses = 0;
+let hasBgm = false, bgmDead = false, trackIdx = 0, fileTry = 0, misses = 0;
 const trackOk = PLAYLIST.map(() => true);
 function loadTrack(i) { trackIdx = i; fileTry = 0; bgm.src = encodeURIComponent(PLAYLIST[i].files[0]); if (musicOn) { sfx.music(false); bgm.play().catch(() => {}); } }
 function nextTrack() {
@@ -1621,12 +1622,12 @@ bgm.addEventListener("error", () => {
   if (++fileTry < t.files.length) { bgm.src = encodeURIComponent(t.files[fileTry]); if (musicOn) bgm.play().catch(() => {}); return; }
   trackOk[trackIdx] = false;
   if (++misses < PLAYLIST.length) { let k = trackIdx; do { k = (k + 1) % PLAYLIST.length; } while (!trackOk[k] && k !== trackIdx); loadTrack(k); }
-  else if (!hasBgm) initYT();
+  else if (!hasBgm) { bgmDead = true; initYT(); if (musicOn && !YT_ID) sfx.music(true); }
 });
 loadTrack(0);
 function setMusic(on) {
   musicOn = on;
-  if (hasBgm) { sfx.music(false); if (on) bgm.play().catch(() => {}); else bgm.pause(); }
+  if (!bgmDead) { sfx.music(false); if (on) bgm.play().catch(() => {}); else bgm.pause(); }
   else if (YT_ID) { if (ytReady) { if (on) yt.playVideo(); else yt.pauseVideo(); } }
   else sfx.music(on);
   $("#musicBtn").firstChild.textContent = on ? "音乐 开" : "音乐 关";
