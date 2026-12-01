@@ -41,6 +41,8 @@ canvas#c{display:block;width:100%;height:100%;touch-action:none}
 #ytBox iframe{display:block;width:200px;height:200px}
 #ytBox span{font:700 10px/1 var(--mono);color:var(--cream);background:var(--red);padding:5px 6px;letter-spacing:.06em}
 #musicBtn{position:fixed;z-index:6;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(116px + env(safe-area-inset-bottom,0px));display:grid;gap:3px;text-align:left;background:var(--cream);color:var(--ink);border:2px solid var(--ink);box-shadow:3px 3px 0 var(--ink);padding:7px 10px;cursor:pointer;font:700 12px/1.2 var(--mono)}
+#skipBtn{position:fixed;z-index:6;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(172px + env(safe-area-inset-bottom,0px));background:var(--cream);color:var(--ink);border:2px solid var(--ink);box-shadow:3px 3px 0 var(--ink);font:800 12px/1 system-ui,sans-serif;padding:8px 10px;cursor:pointer;touch-action:manipulation}
+#skipBtn:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--ink)}
 #musicBtn small{font:700 9px/1 var(--mono);letter-spacing:.1em;opacity:.6}
 #viewBtn{position:fixed;z-index:6;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(66px + env(safe-area-inset-bottom,0px));display:grid;gap:3px;text-align:left;background:var(--cream);color:var(--ink);border:2px solid var(--ink);box-shadow:3px 3px 0 var(--ink);padding:7px 10px;cursor:pointer;font:700 12px/1.2 var(--mono)}
 #viewBtn small{font:700 9px/1 var(--mono);letter-spacing:.1em;opacity:.6}
@@ -153,6 +155,7 @@ canvas#c{display:block;width:100%;height:100%;touch-action:none}
   <div class="row"><small>已发现</small><b id="found">0/10</b></div></div>
 <button id="pauseBtn" type="button">暂停 ESC</button>
 <button id="musicBtn" type="button">音乐 关<small>背景音乐 M</small></button>
+<button id="skipBtn" type="button" aria-label="下一首">下一首 ⏭</button>
 <button id="viewBtn" type="button">第三人称<small>切换视角 C</small></button>
 <button id="uniBtn" type="button"><span id="uniName">宇宙 01 · 原版</span><small>切换宇宙 Q</small></button>
 <div class="hud" id="crosshair"></div>
@@ -1630,6 +1633,11 @@ function setMusic(on) {
 }
 $("#intro").addEventListener("pointerdown", () => { sfx.init(); if (!musicOn) setMusic(true); }, { once: true });
 $("#musicBtn").addEventListener("click", () => setMusic(!musicOn));
+function skipSong() {
+  if (bgmDead) { setMusic(true); toast("没找到歌曲文件，先放内置的音乐。"); return; }
+  musicOn = true; const title = nextTrack(); setMusic(true); toast("♪ 现在播放：" + title);
+}
+$("#skipBtn").addEventListener("click", e => { e.stopPropagation(); sfx.init(); skipSong(); });
 addEventListener("keydown", e => { if (e.code === "KeyM" && started && !uiOpen()) setMusic(!musicOn); });
 $("#startBtn").addEventListener("click", () => {
   $("#intro").hidden = true; started = true; sfx.init(); mode = "drag"; tryLock();
