@@ -1009,7 +1009,8 @@ PHOTO_RECTS.forEach((r, i) => {
 let fridgeOpen = false, freezerOpen = false;
 interact(frDoor, "fridge", () => fridgeOpen ? "关上冰箱" : "打开冰箱", () => {
   fridgeOpen = !fridgeOpen; sfx.creak();
-  if (fridgeOpen) { discover("fridge"); toast("门上一排橙子味果汁，红盖子辣酱和一瓶红酒；架子上是酸奶、米布丁和牛奶。饿了就来翻。"); }
+  if (fridgeOpen) { discover("fridge"); toast("门上一排橙子味果汁和红盖子辣酱；架子上是酸奶、米布丁和牛奶。饿了就来翻。"); }
+  else toast("冰箱上面不准有别人的照片！");
 });
 interact(fzDoor, "fridge", () => freezerOpen ? "关上冷冻层" : "打开冷冻层", () => {
   freezerOpen = !freezerOpen; sfx.creak();
