@@ -1118,7 +1118,9 @@ const snow = group(W / 2 - .3, 0, WD.z1 - .14);
   const hook = new THREE.Mesh(new THREE.TorusGeometry(.05, .006, 6, 16, Math.PI), mat(0x15151a)); hook.position.set(0, 1.72, 0); hook.rotation.y = Math.PI / 2; snow.add(hook);
 }
 interact(snow, "snowboard", () => "看看" + SNOW_NAME, () => { discover("snowboard"); sfx.whoosh(.8, .1); openInfo("滑雪板", SNOW_NAME, SNOW_NOTE); });
-interact(suit, "wardrobe", () => "摸摸战衣", () => toast("面料有点弹。穿上它，今晚的城市归你管。"));
+// invisible hit box so the empty hanger can still be clicked to change back
+box(.16, .7, .5, new THREE.MeshLambertMaterial({ transparent: true, opacity: 0, depthWrite: false }), 0, 0, 0, suit);
+interact(suit, "wardrobe", () => suitOn ? "把战衣挂回去" : "换上战衣", () => wearSuit(!suitOn));
 updaters.push(dt => doors.forEach(d => { d.g.rotation.y = damp(d.g.rotation.y, d.isOpen ? d.open : 0, 6, dt); }));
 // tall mirror leaning on the wall
 const mirror = group(W / 2 - .12, 0, 1.2);
@@ -1543,10 +1545,41 @@ const mask = new THREE.Mesh(new THREE.CylinderGeometry(.178, .178, .31, 28, 1, f
 mask.position.y = .155; mask.visible = false; avHead.add(mask);
 let maskOn = false;
 function toggleMask() {
+  if (suitOn) { wearSuit(false); return; }
   maskOn = !maskOn; mask.visible = maskOn; hairG.visible = capG.visible = glasses.visible = !maskOn;
   sfx.zip(); toast(maskOn ? "面罩戴上了。今晚这片街区归你管。" : "摘下面罩，还是那个戴眼镜的 James。");
 }
 noPick(avatar);
+// spider suit: swap James's clothes for the red / blue suit from the wardrobe, mask on
+let suitOn = false;
+// the back / side hair blocks sit straight on the head: move them into hairG so the mask hides them too
+avHead.children.filter(m => m.isMesh && m.geometry.type === "BoxGeometry").forEach(m => hairG.add(m));
+const suitSwap = [];
+{
+  const red = mat(0xc8202c), blue = mat(0x1f4fbf);
+  const webRed = new THREE.MeshLambertMaterial({ map: tex(128, 128, (g, w, h) => { g.fillStyle = "#c8202c"; g.fillRect(0, 0, w, h); g.strokeStyle = "rgba(27,23,48,.75)"; g.lineWidth = 2; for (let i = 0; i <= w; i += 32) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, h); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(w, i); g.stroke(); } }) });
+  const chest = new THREE.MeshLambertMaterial({ map: tex(256, 280, (g, w, h) => {
+    g.fillStyle = "#c8202c"; g.fillRect(0, 0, w, h);
+    g.fillStyle = "#1f4fbf"; g.fillRect(0, 0, 40, h); g.fillRect(w - 40, 0, 40, h); g.fillRect(40, h * .7, w - 80, h * .3);
+    drawWeb(g, w / 2, h * .3, 150, "rgba(27,23,48,.85)", 2.2, 16, 8);
+    g.fillStyle = "#16121e"; g.beginPath(); g.ellipse(w / 2, h * .32, 11, 17, 0, 0, 7); g.fill(); g.beginPath(); g.arc(w / 2, h * .22, 8, 0, 7); g.fill();
+    g.strokeStyle = "#16121e"; g.lineWidth = 4;
+    [[-1, -1], [-1, 1], [1, -1], [1, 1]].forEach(([sx, sy]) => { g.beginPath(); g.moveTo(w / 2, h * .32); g.lineTo(w / 2 + sx * 34, h * .32 + sy * 16); g.lineTo(w / 2 + sx * 40, h * .32 + sy * 40); g.stroke(); });
+  }) });
+  const add = (m, nm) => suitSwap.push([m, m.material, nm]);
+  add(torso, [red, red, red, red, chest, red]);
+  legs.forEach(g => g.children.forEach((m, i) => m.isMesh && add(m, i === 0 ? blue : red)));
+  arms.forEach(g => g.children.forEach((m, i) => { if (!m.isMesh) return; if (i === 0) add(m, webRed); else if (i === 1 || m.geometry.type === "TorusGeometry") add(m, red); }));
+  avatar.children.forEach(m => { if (m.isMesh && m !== torso && m.position.y > .7 && m.position.y < 1.4) add(m, m.position.y > 1.3 ? red : blue); }); // hips + neck
+}
+function wearSuit(on) {
+  suitOn = on; discover("wardrobe");
+  suitSwap.forEach(([m, orig, nm]) => m.material = on ? nm : orig);
+  suit.children.forEach(c => { if (c.material && !c.material.transparent && c.geometry.parameters.height !== .14) c.visible = !on; });
+  if (maskOn !== on) { maskOn = on; mask.visible = on; hairG.visible = capG.visible = glasses.visible = !on; }
+  sfx.zip();
+  toast(on ? "换上战衣了！去镜子前面看看。今晚这片街区归你管。" : "战衣挂回衣柜了，还是那个戴眼镜的 James。");
+}
 
 // ---------- player + camera (third person by default, C toggles first person) ----------
 const player = { x: 1.0, z: .7, yaw: .35, pitch: -.3, r: .14 };
