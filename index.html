@@ -1175,7 +1175,7 @@ box(.12, .025, .04, mat(0xb9bcc4), -doorW + .12, 1.0, -.05, door);
 let doorOpen = false;
 interact(door, "door", () => doorOpen ? "关门" : "开门", () => {
   doorOpen = !doorOpen; sfx.creak();
-  if (doorOpen) { discover("door"); toast("小van来了！"); sfx.blip(880, .08); }
+  if (doorOpen) { discover("door"); if (!vanHere) { vanHere = true; vanSince = performance.now(); toast("小van来了！她会跟着你走。"); sfx.blip(880, .08); } }
 });
 updaters.push(dt => { door.rotation.y = damp(door.rotation.y, doorOpen ? -1.45 : 0, 5, dt); });
 // ---------- 小van: a minifig of Van who pops up in the doorway when the door opens ----------
@@ -1257,18 +1257,35 @@ const van = group(doorCx - .05, 0, D / 2 - .32); van.rotation.y = Math.PI; van.s
   const bub = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubTex, transparent: true, depthTest: false }));
   bub.scale.set(1.05, .33, 1); bub.position.set(0, 2.25, 0); van.add(bub); van.userData.bub = bub;
 }
+let vanHere = false, vanSince = 0;
 interact(van, "van", () => "小van", () => { toast("小van来了！来抱一下。"); sfx.blip(980, .07); van.userData.hop = 1; });
 updaters.push((dt, t) => {
-  const target = doorOpen ? .6 : .001;
-  van.scale.setScalar(damp(van.scale.x, target, doorOpen ? 4 : 10, dt));
+  van.scale.setScalar(damp(van.scale.x, vanHere ? .6 : .001, 4, dt));
   van.visible = van.scale.x > .02;
   if (!van.visible) return;
   const [la, ra] = van.userData.arms;
-  ra.rotation.z = 2.5 + Math.sin(t * 7) * .35;     // waving hand up high
-  la.rotation.z = Math.sin(t * 2) * .05;
+  // follow: keep about .75 m from James, walking around furniture the same way he does
+  const dx = player.x - van.position.x, dz = player.z - van.position.z, dist = Math.hypot(dx, dz);
+  const keep = lie || seat ? 1.0 : .75;
+  let walking = false;
+  if (dist > keep + .08) {
+    const sp = Math.min(dist - keep, (dist > 2 ? 2.6 : 1.8) * dt), ux = dx / dist * sp, uz = dz / dist * sp;
+    const r = player.r; player.r = .16;
+    const okX = !blocked(van.position.x + ux, van.position.z), okZ = !blocked(van.position.x, van.position.z + uz);
+    player.r = r;
+    if (okX) van.position.x += ux; if (okZ) van.position.z += uz;
+    if (!okX && !okZ && dist > 2.5) { van.position.x += ux; van.position.z += uz; }   // stuck behind furniture: squeeze through
+    walking = okX || okZ;
+  }
+  van.rotation.y = angLerp(van.rotation.y, Math.atan2(dx, dz), 1 - Math.exp(-8 * dt));
+  van.userData.walk = (van.userData.walk || 0) + (walking ? dt * 10 : 0);
+  const w = van.userData.walk, since = (performance.now() - vanSince) / 1000;
+  if (walking) { ra.rotation.z = 0; ra.rotation.x = Math.sin(w) * .7; la.rotation.x = -Math.sin(w) * .7; van.rotation.z = Math.sin(w) * .06; }
+  else { ra.rotation.x = 0; la.rotation.x = 0; van.rotation.z = 0; ra.rotation.z = since < 6 || dist < 1.1 ? 2.5 + Math.sin(t * 7) * .35 : damp(ra.rotation.z, 0, 6, dt); }
   const hop = van.userData.hop || 0; van.userData.hop = Math.max(0, hop - dt * 2);
-  van.position.y = Math.abs(Math.sin(t * 3)) * .02 + Math.sin(hop * Math.PI) * .12;
-  van.userData.bub.position.y = 2.25 + Math.sin(t * 2.4) * .04;
+  van.position.y = (walking ? Math.abs(Math.sin(w)) * .03 : 0) + Math.sin(hop * Math.PI) * .12;
+  const bub = van.userData.bub; bub.visible = since < 6 || hop > 0;
+  bub.position.y = 2.25 + Math.sin(t * 2.4) * .04;
 });
 
 // light switch beside the door
@@ -1836,7 +1853,7 @@ addEventListener("keydown", e => {
     return;
   }
   if (!$("#note").hidden) { if (e.code === "Escape" || e.code === "Enter" || e.code === "Space") closeNote(); return; }
-  if (!$("#desktop").hidden) { if (e.code === "Escape") { if (!$("#dtWin").hidden) $("#dtWin").hidden = true; else closeDesktop(); } return; }
+  if (!$("#desktop").hidden) { if (e.code === "Escape") { if (!$("#dtWin").hidden) closeDtWin(); else closeDesktop(); } return; }
   if (!$("#info").hidden) { if (e.code === "Escape" || e.code === "Enter" || e.code === "Space") closeInfo(); return; }
   if (!$("#photoCard").hidden) { if (e.code === "Escape" || e.code === "Enter" || e.code === "Space") closePhoto(); return; }
   if (!$("#ending").hidden) { if (e.code === "Escape" || e.code === "Enter" || e.code === "Space") closeEnding(); return; }
@@ -1901,7 +1918,7 @@ function nextMessage() {
 }
 function closeTerminal(finished) {
   clearInterval(typing); typing = null; $("#terminal").hidden = true; drawScreen(0);
-  if (finished === true) { openEnding(); return; }
+  if (finished === true) { msgsDone = true; openDesktop(); toast("看完了。现在去打开桌面上的信吧。"); return; }
   openDesktop();
 }
 // keypad
@@ -2096,7 +2113,13 @@ function showPhoto(k) {
   view.append(im, bar); body.appendChild(view); paint();
 }
 function closeDesktop() { $("#desktop").hidden = true; afterUI(); }
-$("#dtWinClose").addEventListener("click", () => { $("#dtWin").hidden = true; });
+let msgsDone = false, endingShown = false;
+function closeDtWin() {
+  const wasLetter = $("#dtWin").classList.contains("letterWin");
+  $("#dtWin").hidden = true;
+  if (wasLetter && msgsDone && !endingShown && filled(LETTER)) { endingShown = true; $("#desktop").hidden = true; openEnding(); }
+}
+$("#dtWinClose").addEventListener("click", closeDtWin);
 $("#dtClose").addEventListener("click", closeDesktop);
 function openInfo(tag, title, text, img) {
   releaseLock(); setHover(null);
