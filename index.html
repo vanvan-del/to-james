@@ -866,7 +866,7 @@ updaters.push((dt, t) => {
   else { bear.position.y = .56; head.rotation.z = Math.sin(t * .8) * .05; }
 });
 solid(-W / 2, -W / 2 + 1.46, D / 2 - 2.1, D / 2);
-interact(bed, "bed", () => "躺一下", () => { discover("bed"); sfx.thunk(); toast("床很软。蛛网被子是限定款。不过电脑里还有话等你看。"); });
+interact(bed, "bed", () => lie ? "起床" : "跳上床躺一下", () => { discover("bed"); if (lie) getUp(); else lieOn(); });
 // a box with rounded edges and corners (smooth shaded), for soft furniture and clothes
 function roundBox(w, h, d, r, m, x = 0, y = 0, z = 0, parent = scene) {
   r = Math.min(r, w / 2 - .002, h / 2 - .002, d / 2 - .002);
@@ -1173,9 +1173,101 @@ box(.12, .025, .04, mat(0xb9bcc4), -doorW + .12, 1.0, -.05, door);
 let doorOpen = false;
 interact(door, "door", () => doorOpen ? "关门" : "开门", () => {
   doorOpen = !doorOpen; sfx.creak();
-  if (doorOpen) { discover("door"); toast("门外是……真空的宇宙。还是待在屋里吧。"); }
+  if (doorOpen) { discover("door"); toast("小van来了！"); sfx.blip(880, .08); }
 });
 updaters.push(dt => { door.rotation.y = damp(door.rotation.y, doorOpen ? -1.45 : 0, 5, dt); });
+// ---------- 小van: a minifig of Van who pops up in the doorway when the door opens ----------
+// From the photos: long straight light-brown hair with darker roots and blunt bangs, the camo beanie with a small
+// orange label, black zip-up / puffer, black trousers, white sneakers, pastel phone strap. She waves.
+const van = group(doorCx - .05, 0, D / 2 - .32); van.rotation.y = Math.PI; van.scale.setScalar(.001); van.visible = false;
+{
+  const V = { skin: 0xf1c9a8, hair: 0xb08a62, root: 0x5a4030, coat: 0x18181c, pants: 0x121216 };
+  // legs + white sneakers
+  [-1, 1].forEach(sx => {
+    box(.2, .6, .24, mat(V.pants), sx * .105, .44, 0, van);
+    box(.21, .08, .25, mat(0xf3f0e8), sx * .105, .12, .02, van);
+    box(.22, .05, .31, mat(0xfafafa), sx * .105, .05, .03, van);
+    box(.222, .015, .312, mat(0x1a1a1a), sx * .105, .085, .03, van);
+  });
+  box(.44, .1, .26, mat(V.pants), 0, .79, 0, van);
+  // black puffer torso (trapezoid) with quilting lines and a zip
+  const coatTex = tex(256, 280, (g, w, h) => {
+    g.fillStyle = "#18181c"; g.fillRect(0, 0, w, h);
+    g.strokeStyle = "rgba(255,255,255,.10)"; g.lineWidth = 4; for (let y = 40; y < h; y += 48) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
+    g.fillStyle = "#3a3a42"; g.fillRect(w / 2 - 3, 0, 6, h);
+    g.fillStyle = "#c9c9d0"; g.fillRect(w / 2 - 6, 30, 12, 16);
+    g.fillStyle = "#2a2a30"; g.beginPath(); g.ellipse(w / 2, 0, 60, 34, 0, 0, Math.PI); g.fill();   // collar
+  });
+  const tg = new THREE.BoxGeometry(.48, .5, .27);
+  { const p = tg.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) p.setX(i, p.getX(i) * .8); p.needsUpdate = true; tg.computeVertexNormals(); }
+  const cm = mat(V.coat), torso = new THREE.Mesh(tg, [cm, cm, cm, cm, new THREE.MeshLambertMaterial({ map: coatTex }), cm]);
+  torso.position.y = 1.09; van.add(torso);
+  // arms: left hangs with the phone strap, right one waves
+  van.userData.arms = [-1, 1].map(sx => {
+    const g = group(sx * .25, 1.28, 0, van);
+    roundBox(.14, .42, .16, .05, mat(V.coat), sx * .03, -.19, 0, g).rotation.z = sx * .12;
+    const hand = new THREE.Mesh(new THREE.TorusGeometry(.045, .022, 6, 10, Math.PI * 1.5), mat(V.skin));
+    hand.position.set(sx * .06, -.45, .02); hand.rotation.set(Math.PI / 2, 0, Math.PI / 4); g.add(hand);
+    if (sx < 0) [0xf3b6cf, 0x9fd8ee, 0xf3b6cf, 0x9fd8ee].forEach((c, i) => { const b = new THREE.Mesh(new THREE.SphereGeometry(.016, 6, 5), mat(c)); b.position.set(sx * .07, -.5 - i * .03, .03); g.add(b); });
+    return g;
+  });
+  cyl(.07, .07, .05, mat(V.skin), 0, 1.365, 0, van);
+  // head with a printed face: big dark eyes, a little mole, pink cheeks, small smile
+  const face = tex(512, 256, (g, w, h) => {
+    g.fillStyle = "#f1c9a8"; g.fillRect(0, 0, w, h);
+    const cx = w / 2;
+    g.fillStyle = "#3a2a20"; g.fillRect(cx - 66, 96, 40, 6); g.fillRect(cx + 26, 96, 40, 6);
+    g.fillStyle = "#151010"; g.beginPath(); g.ellipse(cx - 46, 126, 12, 15, 0, 0, 7); g.ellipse(cx + 46, 126, 12, 15, 0, 0, 7); g.fill();
+    g.fillStyle = "#fff"; g.beginPath(); g.arc(cx - 42, 120, 4, 0, 7); g.arc(cx + 50, 120, 4, 0, 7); g.fill();
+    g.fillStyle = "#4a3428"; g.beginPath(); g.arc(cx - 70, 158, 3, 0, 7); g.fill();               // mole
+    g.fillStyle = "rgba(235,120,130,.35)"; g.beginPath(); g.arc(cx - 78, 168, 17, 0, 7); g.arc(cx + 78, 168, 17, 0, 7); g.fill();
+    g.strokeStyle = "#9a3a3a"; g.lineWidth = 6; g.lineCap = "round"; g.beginPath(); g.moveTo(cx - 22, 182); g.quadraticCurveTo(cx, 198, cx + 22, 182); g.stroke();
+  });
+  const head = group(0, 1.39, 0, van);
+  const skull = new THREE.Mesh(new THREE.CylinderGeometry(.17, .17, .3, 28, 1, false, -Math.PI, Math.PI * 2), [new THREE.MeshLambertMaterial({ map: face }), mat(V.skin), mat(V.skin)]);
+  skull.position.y = .15; head.add(skull);
+  // long hair: back panel down past the shoulders, side curtains, blunt bangs
+  const hm = mat(V.hair), rm = mat(V.root);
+  box(.38, .58, .1, hm, 0, .02, -.15, head);
+  [-1, 1].forEach(sx => { box(.07, .5, .2, hm, sx * .175, .04, -.03, head); box(.06, .18, .08, rm, sx * .175, .24, .06, head); });
+  box(.3, .07, .05, hm, 0, .25, .165, head);
+  box(.34, .05, .06, rm, 0, .29, .155, head);
+  // camo beanie with a folded cuff and a little orange label
+  const camo = tex(256, 128, (g, w, h) => {
+    g.fillStyle = "#cfc49a"; g.fillRect(0, 0, w, h);
+    const cols = ["#6f6a3c", "#4a3524", "#3d4a2a", "#8a7b50"];
+    for (let i = 0; i < 46; i++) { g.fillStyle = cols[i % 4]; g.beginPath(); g.ellipse((i * 53) % w, (i * 37) % h, 10 + (i * 7) % 14, 6 + (i * 5) % 9, i, 0, 7); g.fill(); }
+  });
+  camo.wrapS = camo.wrapT = THREE.RepeatWrapping;
+  const cmM = new THREE.MeshLambertMaterial({ map: camo });
+  const hat = group(0, .3, 0, head);
+  const crown = new THREE.Mesh(new THREE.SphereGeometry(.2, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), cmM); crown.scale.y = .95; hat.add(crown);
+  const cuff = new THREE.Mesh(new THREE.CylinderGeometry(.205, .205, .09, 22, 1, true), cmM); cuff.position.y = .02; hat.add(cuff);
+  box(.06, .045, .01, mat(0xe09a2c), 0, .025, .205, hat);
+  box(.03, .02, .012, mat(0xf4ecd8), 0, .025, .207, hat);
+  // speech bubble
+  const bubTex = tex(512, 160, (g, w, h) => {
+    g.fillStyle = "#fffdf4"; g.strokeStyle = "#16121e"; g.lineWidth = 10;
+    g.beginPath(); g.moveTo(30, 20); g.lineTo(w - 30, 20); g.quadraticCurveTo(w - 10, 20, w - 10, 40); g.lineTo(w - 10, 100); g.quadraticCurveTo(w - 10, 120, w - 30, 120);
+    g.lineTo(w / 2 + 24, 120); g.lineTo(w / 2, 150); g.lineTo(w / 2 - 14, 120); g.lineTo(30, 120); g.quadraticCurveTo(10, 120, 10, 100); g.lineTo(10, 40); g.quadraticCurveTo(10, 20, 30, 20); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = "#d6283a"; g.font = "900 64px 'PingFang SC','Microsoft YaHei',sans-serif"; g.textAlign = "center"; g.fillText("小van来了！", w / 2, 95);
+  });
+  const bub = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubTex, transparent: true, depthTest: false }));
+  bub.scale.set(1.05, .33, 1); bub.position.set(0, 2.25, 0); van.add(bub); van.userData.bub = bub;
+}
+interact(van, "van", () => "小van", () => { toast("小van来了！来抱一下。"); sfx.blip(980, .07); van.userData.hop = 1; });
+updaters.push((dt, t) => {
+  const target = doorOpen ? .6 : .001;
+  van.scale.setScalar(damp(van.scale.x, target, doorOpen ? 4 : 10, dt));
+  van.visible = van.scale.x > .02;
+  if (!van.visible) return;
+  const [la, ra] = van.userData.arms;
+  ra.rotation.z = 2.5 + Math.sin(t * 7) * .35;     // waving hand up high
+  la.rotation.z = Math.sin(t * 2) * .05;
+  const hop = van.userData.hop || 0; van.userData.hop = Math.max(0, hop - dt * 2);
+  van.position.y = Math.abs(Math.sin(t * 3)) * .02 + Math.sin(hop * Math.PI) * .12;
+  van.userData.bub.position.y = 2.25 + Math.sin(t * 2.4) * .04;
+});
 
 // light switch beside the door
 const sw = group(DOOR.x0 - .25, 1.1, D / 2 - .02);
@@ -1468,6 +1560,23 @@ function blocked(x, z) {
 const joy = { x: 0, y: 0 };
 function angLerp(a, b, t) { let d = ((b - a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI; return a + d * t; }
 let seat = null, viewBeforeSit = null;
+// lying on the bed: a short hop from where he stands onto the mattress, head on the pillow, face up
+let lie = null, viewBeforeLie = null;
+function lieOn() {
+  if (seat) standUp();
+  lie = { t: 0, x0: player.x, z0: player.z, r0: avatar.rotation.y };
+  viewBeforeLie = view; if (view === "first") toggleView();
+  player.x = bed.position.x - .1; player.z = bed.position.z + .2; player.pitch = -.75;
+  walkAmt = 0; sfx.blip(520, .05); toast("扑通！躺下了。按 WASD 或者再点床就起来。");
+}
+function getUp() {
+  lie = null; avatar.rotation.x = 0; avatar.rotation.z = 0;
+  if (viewBeforeLie && viewBeforeLie !== view) toggleView(); viewBeforeLie = null;
+  for (const [x, z] of [[bed.position.x + .9, bed.position.z], [bed.position.x + .9, bed.position.z - .5], [bed.position.x + .9, bed.position.z + .5], [bed.position.x, bed.position.z - 1.35]]) {
+    if (!blocked(x, z)) { player.x = x; player.z = z; break; }
+  }
+  avatar.rotation.y = Math.PI / 2; sfx.thunk();
+}
 function sitOn(ch) {
   seat = ch; player.x = ch.position.x; player.z = ch.position.z + .03;
   viewBeforeSit = view; if (view !== "first") toggleView();   // seated = look straight at the desk
@@ -1483,6 +1592,10 @@ function standUp() {
   }
 }
 function move(dt) {
+  if (lie) {
+    const want = keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD || keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight || Math.hypot(joy.x, joy.y) > .3;
+    if (want && lie.t >= 1) getUp(); else { lie.t = Math.min(1, lie.t + dt / .75); if (lie.t >= 1 && !lie.landed) { lie.landed = true; sfx.thunk(); } placeCamera(); return; }
+  }
   if (seat) {
     const want = keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD || keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight || Math.hypot(joy.x, joy.y) > .3;
     if (want) standUp(); else { walkAmt = damp(walkAmt, 0, 10, dt); placeCamera(); return; }
@@ -1513,6 +1626,14 @@ function placeCamera() {
     legs.forEach(l => l.rotation.x = -1.45); arms.forEach(a => a.rotation.x = -.75);
     avatar.rotation.y = seat.rotation.y + Math.PI;
   }
+  if (lie) {  // hop in an arc onto the mattress, tipping over onto his back
+    const k = lie.t, e = k * k * (3 - 2 * k), tip = Math.min(1, Math.max(0, (k - .35) / .55));
+    const tx = bed.position.x - .12, tz = bed.position.z - .36, ty = .6;
+    avatar.position.set(lie.x0 + (tx - lie.x0) * e, ty * e + Math.sin(k * Math.PI) * .5, lie.z0 + (tz - lie.z0) * e);
+    avatar.rotation.set(Math.PI / 2 * tip * tip * (3 - 2 * tip), angLerp(lie.r0, Math.PI, Math.min(1, k * 2.5)), 0);
+    legs.forEach((l, i) => l.rotation.x = k < 1 ? Math.sin(k * Math.PI) * -.9 : (i ? .06 : -.06));
+    arms.forEach((a, i) => { a.rotation.x = k < 1 ? -Math.sin(k * Math.PI) * 2.4 : 0; a.rotation.z = k < 1 ? 0 : (i ? -.35 : .35); });
+  } else { avatar.rotation.x = 0; arms.forEach(a => a.rotation.z = 0); }
   camera.rotation.set(player.pitch, player.yaw, 0);
   if (view === "first") {
     avatar.visible = false; avatar.rotation.y = player.yaw + Math.PI;
